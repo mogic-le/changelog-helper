@@ -4,6 +4,10 @@ All notable changes to the changelog-helper will be documented in this file.
 
 ## [unreleased]
 
+### Fixed
+
+- Keep the title and existing entries of keepachangelog.com files that use the "## [Unreleased]" heading
+
 ## [1.4.2] - 2026-05-05
 
 ### Added

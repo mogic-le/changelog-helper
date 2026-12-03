@@ -12,6 +12,9 @@ class ChangelogHelper
 
     public static $identifierUnreleasedHeading = '## [unreleased]';
 
+    // keepachangelog.com spells the heading "## [Unreleased]", so match it case-insensitively
+    private static $headingPattern = "/##\s{0,}\[unreleased\]|\#\#\s{0,}\[\d{1,}\.\d{1,}\.\d{1,}\](\s\-\s\d{4}\-\d{2}-\d{2})?/i";
+
     public static function path(): string
     {
         return self::findChangelogPath();
@@ -214,11 +217,21 @@ class ChangelogHelper
     {
         $content = self::sortContent($content);
 
+        $path = self::path();
+        $contentFile = File::exists($path) ? File::get($path) : '';
+
+        // Keep the unreleased heading spelled the way the file already spells it
+        $unreleasedHeading = self::$identifierUnreleasedHeading;
+        if (preg_match('/##\s{0,}\[unreleased\]/i', $contentFile, $matches)) {
+            $unreleasedHeading = $matches[0];
+        }
+
         $lines = [];
         $links = [];
 
         foreach ($content as $release => $area) {
-            $lines[] = "{$release}\n\n";
+            $heading = $release === self::$identifierUnreleasedHeading ? $unreleasedHeading : $release;
+            $lines[] = "{$heading}\n\n";
             if (($rel = self::getRelease($release)) != null) {
                 $links[] = $rel;
             }
@@ -245,9 +258,11 @@ class ChangelogHelper
             $content .= implode("\n", self::generateLinks($links));
         }
 
-        $path = self::path();
-        $contentFile = File::exists($path) ? File::get($path) : '';
-        $prefixContent = substr($contentFile, 0, strpos($contentFile, self::$identifierUnreleasedHeading));
+        // Everything above the first release heading (title, intro) is kept as is
+        $prefixContent = '';
+        if (preg_match(self::$headingPattern, $contentFile, $matches, PREG_OFFSET_CAPTURE)) {
+            $prefixContent = substr($contentFile, 0, $matches[0][1]);
+        }
 
         $finalContent = $prefixContent.$content;
         if (! Str::endsWith($finalContent, "\n")) {
@@ -272,7 +287,7 @@ class ChangelogHelper
         ];
         $contentFile = File::exists($path) ? File::get($path) : '';
 
-        preg_match_all("/##\s{0,}\[unreleased\]|\#\#\s{0,}\[\d{1,}\.\d{1,}\.\d{1,}\](\s\-\s\d{4}\-\d{2}-\d{2})?/", $contentFile, $result);
+        preg_match_all(self::$headingPattern, $contentFile, $result);
 
         $releases = $result[0];
 
@@ -282,14 +297,15 @@ class ChangelogHelper
             ];
         }
 
-        $reduced = substr($contentFile, strpos($contentFile, self::$identifierUnreleasedHeading));
+        $reduced = substr($contentFile, strpos($contentFile, $releases[0]));
         $parts = [];
 
         if (strripos($reduced, '['.self::$identifierUnreleased.']:') != false) {
             $reduced = substr($reduced, 0, strripos($reduced, '['.self::$identifierUnreleased.']:'));
         }
 
-        foreach ($releases as $index => $release) {
+        foreach ($releases as $index => $heading) {
+            $release = preg_match('/\[unreleased\]/i', $heading) ? self::$identifierUnreleasedHeading : $heading;
             $content[$release] = [];
 
             $term = isset($releases[$index + 1]) ? $releases[$index + 1] : "\n";
@@ -299,7 +315,7 @@ class ChangelogHelper
                 continue;
             }
 
-            $part = substr($reduced, strpos($reduced, $release) + strlen($release), strripos($reduced, $term) - strpos($reduced, $release) - strlen($release));
+            $part = substr($reduced, strpos($reduced, $heading) + strlen($heading), strripos($reduced, $term) - strpos($reduced, $heading) - strlen($heading));
             $part = trim(preg_replace("/\n{2,}/", "\n", $part));
 
             preg_match_all("/###\s[a-zA-Z]{1,}/", $part, $types);

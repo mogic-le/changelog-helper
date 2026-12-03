@@ -391,6 +391,67 @@ All notable changes to test-project will be documented in this file.
             File::put($path, $originalContent);
         }
     });
+
+    it('keeps the title and unreleased entries of a keepachangelog.com formatted file', function () {
+        $path = ChangelogHelper::path();
+        $keepAChangelog = '# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## [Unreleased]
+
+### Added
+
+- Pending feature
+
+## [1.0.0] - 2024-01-01
+
+### Added
+
+- First release
+';
+        File::put($path, $keepAChangelog);
+
+        ChangelogHelper::addLine('fixed', 'New fix');
+
+        $file = File::get($path);
+        $this->assertStringStartsWith("# Changelog\n\nAll notable changes to this project", $file);
+        $this->assertStringContainsString('The format is based on [Keep a Changelog]', $file);
+        $this->assertStringContainsString("## [Unreleased]\n\n### Added\n\n- Pending feature\n\n### Fixed\n\n- New fix", $file);
+        $this->assertStringNotContainsString('## [unreleased]', $file);
+        $this->assertStringContainsString("## [1.0.0] - 2024-01-01\n\n### Added\n\n- First release", $file);
+
+        $content = ChangelogHelper::parse();
+        $this->assertEquals(['Pending feature'], $content[ChangelogHelper::$identifierUnreleasedHeading]['Added']);
+        $this->assertEquals(['New fix'], $content[ChangelogHelper::$identifierUnreleasedHeading]['Fixed']);
+    });
+
+    it('releases the unreleased entries of a keepachangelog.com formatted file', function () {
+        $path = ChangelogHelper::path();
+        File::put($path, "# Changelog\n\nIntro.\n\n## [Unreleased]\n\n### Added\n\n- Pending feature\n\n## [1.0.0] - 2024-01-01\n\n### Added\n\n- First release\n");
+
+        $this->assertEquals('1.0.0', ChangelogHelper::getLatestVersion());
+        $this->assertTrue(ChangelogHelper::release(1, 1, 0));
+
+        $releaseKey = '## [1.1.0] - '.now()->format('Y-m-d');
+        $content = ChangelogHelper::parse();
+        $this->assertEquals(['Pending feature'], $content[$releaseKey]['Added']);
+        $this->assertEmpty($content[ChangelogHelper::$identifierUnreleasedHeading]);
+        $this->assertStringStartsWith("# Changelog\n\nIntro.\n\n## [Unreleased]\n\n## [1.1.0]", File::get($path));
+    });
+
+    it('keeps the title when the changelog has no unreleased section', function () {
+        $path = ChangelogHelper::path();
+        File::put($path, "# Changelog\n\nIntro.\n\n## [1.0.0] - 2024-01-01\n\n### Added\n\n- First release\n");
+
+        ChangelogHelper::addLine('fixed', 'New fix');
+
+        $file = File::get($path);
+        $this->assertStringStartsWith("# Changelog\n\nIntro.\n\n## [unreleased]\n\n### Fixed\n\n- New fix", $file);
+        $this->assertStringContainsString("## [1.0.0] - 2024-01-01\n\n### Added\n\n- First release", $file);
+    });
 });
 
 // Helper function to recursively delete directories
